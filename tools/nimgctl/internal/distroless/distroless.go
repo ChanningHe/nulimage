@@ -17,7 +17,7 @@ import (
 // CosignImage is the ONLY place the cosign version is defined. Renovate keeps
 // tag and digest current through the custom manager in renovate.json5.
 // renovate: datasource=docker depName=ghcr.io/sigstore/cosign/cosign
-const CosignImage = "ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d"
+const CosignImage = "ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769"
 
 const (
 	// Identity and Issuer are the keyless signer of every distroless image
