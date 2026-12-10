@@ -4,6 +4,8 @@
   extends: ["config:best-practices", ":semanticCommits"],
   labels: ["dependencies"],
   platformAutomerge: false,
+  // Room for one PR per image of a shared update plus the PRs that wait for a human.
+  prConcurrentLimit: 20,
   // Without tidy, Renovate leaves go.sum without the h1: lines of a bumped module.
   postUpdateOptions: ["gomodTidy"],
 
@@ -46,6 +48,12 @@
       description: "Commit scope = image name for everything under images/<name>/",
       matchFileNames: ["images/*/**"],
       semanticCommitScope: "{{{replace 'images/([^/]+)/.*' '$1' packageFile}}}",
+    },
+    {
+      description: "Shared Dockerfile inputs (distroless, golang, dockerfile syntax): one PR per image, so one image's failing gate holds back only that image",
+      matchManagers: ["dockerfile"],
+      matchFileNames: ["images/*/Dockerfile"],
+      additionalBranchPrefix: "{{parentDir}}-",
     },
     {
       description: "Release and debug runtime bases move together",
