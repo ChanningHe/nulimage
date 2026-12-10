@@ -69,6 +69,6 @@ Paths are the same: binary at `/usr/local/bin/traefik` (also `/traefik`), workin
 
 ## License
 
-MIT for the files in this repository (see the root `LICENSE`). The image contains Traefik (MIT). The license and notice files of every Go module linked into the binary, and Go's own `LICENSE`, are in `/usr/share/licenses/traefik/<module>/` inside the image. They are collected from the binary's build info, and the build fails if a module has none.
+MIT for the files in this repository (see the root `LICENSE`). The image contains Traefik (MIT). The license and notice files of every Go module linked into the binary, and Go's own `LICENSE`, are in `/usr/share/licenses/traefik/<module>/` inside the image. They are collected from the binary's build info, and the build fails if a module has none. Seven transitive modules of `github.com/alibabacloud-go` (`alibabacloud-gateway-pop`, `darabonba-array`, `darabonba-encode-util`, `darabonba-map`, `darabonba-signature-util`, `darabonba-string`, `endpoint-util`) have no license file and no license header in the versions Traefik uses; their upstream repositories carry an Apache-2.0 `LICENSE` added after those versions. For them the image carries a `NOTICE` and the Apache-2.0 text instead (the named exceptions in the `Dockerfile`).
 
 The embedded dashboard is a JavaScript bundle built from the release's `webui/` (React, Chart.js and other npm packages, mostly MIT). Their license texts are not collected into the image; the full list is in `webui/package.json` and `webui/yarn.lock` of the Traefik release.
