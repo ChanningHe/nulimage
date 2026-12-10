@@ -43,13 +43,42 @@ func Matrix(root, baseRef string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	names, all := affectedNames(files)
-	if all {
+	names, build, _ := affectedNames(files)
+	if build {
 		if names, err = spec.List(root); err != nil {
 			return Result{}, err
 		}
 	}
 	return expand(root, names)
+}
+
+// ScanGate lists the images whose vulnerability scan gates the same diff: the
+// images it touches directly, or every image when it changes the scanner.
+// An image pulled into Matrix only by a workflow, lib/ or root go.mod change
+// has the content it has on the base branch, so a finding there is not caused
+// by the diff. The result is a subset of Matrix's images.
+func ScanGate(root, baseRef string) ([]string, error) {
+	files, err := diffFiles(root, baseRef)
+	if err != nil {
+		return nil, err
+	}
+	names, _, scan := affectedNames(files)
+	if scan {
+		if names, err = spec.List(root); err != nil {
+			return nil, err
+		}
+	}
+	res, err := expand(root, names)
+	if err != nil {
+		return nil, err
+	}
+	gate := []string{}
+	for _, e := range res.Include {
+		if len(gate) == 0 || gate[len(gate)-1] != e.Image {
+			gate = append(gate, e.Image)
+		}
+	}
+	return gate, nil
 }
 
 // All lists every build of every image, in the same shape as Matrix.
@@ -117,13 +146,15 @@ func diffFiles(root, baseRef string) ([]string, error) {
 }
 
 // affectedNames returns the sorted, de-duplicated image names touched by
-// files, and whether any file affects every image.
-func affectedNames(files []string) (names []string, all bool) {
+// files, and whether any file affects the build of every image or the scan of
+// every image.
+func affectedNames(files []string) (names []string, build, scan bool) {
 	seen := map[string]bool{}
 	for _, f := range files {
 		switch {
 		case isShared(f):
-			all = true
+			build = true
+			scan = scan || strings.HasPrefix(f, scannerDir)
 		case strings.HasPrefix(f, "images/"):
 			parts := strings.SplitN(f, "/", 3)
 			if len(parts) == 3 && !strings.HasSuffix(f, ".md") {
@@ -135,14 +166,17 @@ func affectedNames(files []string) (names []string, all bool) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	return names, all
+	return names, build, scan
 }
+
+// scannerDir holds nimgctl: the scan implementation and the pinned scanner image.
+const scannerDir = "tools/"
 
 func isShared(f string) bool {
 	if f == "go.mod" || f == "go.sum" {
 		return true
 	}
-	for _, p := range []string{"tools/", "lib/", ".github/workflows/"} {
+	for _, p := range []string{scannerDir, "lib/", ".github/workflows/"} {
 		if strings.HasPrefix(f, p) {
 			return true
 		}

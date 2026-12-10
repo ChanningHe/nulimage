@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,7 +21,7 @@ const usage = `usage:
   nimgctl list
   nimgctl bake <image>...
   nimgctl tags <image> <variant> <flavor> --registry <reg> --sha <git-sha>
-  nimgctl changed <base-ref> | --all
+  nimgctl changed <base-ref> [--scan] | --all
   nimgctl build <image>... | --all
   nimgctl policy <image> <variant> <flavor> [--ref <ref>]
   nimgctl test <image>... | --all [--variant <v>] [--flavor <f>] [--ref <ref>]
@@ -162,12 +163,28 @@ func cmdTags(args []string, root string, stdout io.Writer) error {
 func cmdChanged(args []string, root string, stdout io.Writer) error {
 	fs := newFlagSet("changed")
 	all := fs.Bool("all", false, "every image, regardless of the diff")
+	scanGate := fs.Bool("scan", false, "print the images whose scan gates the diff, as a JSON array")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return usageErr("%v", err)
 	}
 	if *all != (len(pos) == 0) || len(pos) > 1 {
 		return usageErr("changed needs exactly one of <base-ref> or --all")
+	}
+	if *scanGate {
+		if *all {
+			return usageErr("--scan needs a <base-ref>")
+		}
+		names, err := changed.ScanGate(root, pos[0])
+		if err != nil {
+			return err
+		}
+		out, err := json.Marshal(names)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s\n", out)
+		return nil
 	}
 	var res changed.Result
 	if *all {
