@@ -65,14 +65,27 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Ship the license/notice files of every module linked into the binary (Apache-2.0/BSD/MIT/MPL terms).
 # The module list comes from the binary's own buildinfo, so it always matches what was compiled; the
-# build fails if a module has no license file. Replacements by a local path (=> ./...) point into
+# build lists every module that has no license file and fails, except the modules listed in `unlicensed`.
+# Those module zips carry no license file and no license header: each upstream repository has an Apache-2.0
+# LICENSE on its default branch, committed after the tag used here (for six of the seven it is the only
+# commit after that tag; checked 2026-12-10). For them a NOTICE stating this is shipped with the LICENSE of
+# github.com/alibabacloud-go/tea, a module of the same owner in the build list whose LICENSE is byte-identical
+# to theirs (sha256 aefc84881757b27b42ed6998db23e877b7d630956816f85bc11dd25452de5367). A new entry needs the
+# upstream repository's LICENSE and owner checked first. Replacements by a local path (=> ./...) point into
 # Traefik's own source tree and are covered by its LICENSE.md.
 RUN --mount=type=cache,target=/go/pkg/mod \
-    install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
+    unlicensed="github.com/alibabacloud-go/alibabacloud-gateway-pop \
+      github.com/alibabacloud-go/darabonba-array \
+      github.com/alibabacloud-go/darabonba-encode-util \
+      github.com/alibabacloud-go/darabonba-map \
+      github.com/alibabacloud-go/darabonba-signature-util \
+      github.com/alibabacloud-go/darabonba-string \
+      github.com/alibabacloud-go/endpoint-util" \
+ && install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
  && install -D -m 0644 /src/LICENSE.md /out/licenses/github.com/traefik/traefik/v3/LICENSE.md \
  && go version -m /out/bin/traefik \
   | awk 'function flush() { if (m != "") print m; m = "" } $1 == "dep" { flush(); m = $2 "@" $3 } $1 == "=>" { m = ($2 ~ /^[.\/]/) ? "" : $2 "@" $3 } END { flush() }' \
-  | while read -r mod; do \
+  | { missing=""; while read -r mod; do \
       dir="$(go mod download -json "$mod" | grep '"Dir"' | cut -d'"' -f4)"; \
       [ -n "$dir" ] || { echo "cannot locate module $mod" >&2; exit 1; }; \
       dest="/out/licenses/${mod%@*}"; \
@@ -80,8 +93,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       find "$dir" -maxdepth 1 -type f \
         \( -iname 'LICEN[CS]E*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -iname 'PATENTS*' \) \
         -exec cp {} "$dest/" \; ; \
-      [ -n "$(ls -A "$dest")" ] || { echo "no license file found for $mod" >&2; exit 1; }; \
-    done
+      [ -z "$(ls -A "$dest")" ] || continue; \
+      case " $unlicensed " in \
+        *" ${mod%@*} "*) \
+          echo "WARNING: $mod ships no license file; shipping a NOTICE with the Apache-2.0 text" >&2; \
+          printf '%s\n' "$mod ships no license file in its module zip and its source files carry no license header." \
+            "The upstream repository https://${mod%@*} has an Apache License 2.0 LICENSE file on its default branch," \
+            "added after this version was tagged (checked 2026-12-10). LICENSE next to this file is a copy of that" \
+            "text, taken from github.com/alibabacloud-go/tea; it is not part of the module." >"$dest/NOTICE"; \
+          cp "$(go list -m -f '{{.Dir}}' github.com/alibabacloud-go/tea)/LICENSE" "$dest/LICENSE" ;; \
+        *) echo "no license file found for $mod" >&2; missing=1 ;; \
+      esac; \
+    done; [ -z "$missing" ]; }
 
 # CI-only target (nimgctl scan): reachability-based vulnerability scan of the shipped command.
 FROM build AS vulncheck
