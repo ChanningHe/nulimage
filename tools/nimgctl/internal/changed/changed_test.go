@@ -125,6 +125,39 @@ func TestMatrix(t *testing.T) {
 	}
 }
 
+func TestScanGate(t *testing.T) {
+	everyImage := []string{"alpha", "beta", "gamma"}
+	cases := []struct {
+		name   string
+		mutate func(t *testing.T, root string)
+		want   []string
+	}{
+		{"workflow change gates no scan", func(t *testing.T, r string) { write(t, r, ".github/workflows/ci.yml", "on: x\n") }, []string{}},
+		{"lib change gates no scan", func(t *testing.T, r string) { write(t, r, "lib/harness.sh", "#\n") }, []string{}},
+		{"root go.mod change gates no scan", func(t *testing.T, r string) { write(t, r, "go.mod", "module y\n") }, []string{}},
+		{"image change gates its own scan", func(t *testing.T, r string) { write(t, r, "images/alpha/Dockerfile", "FROM scratch\n# x\n") }, []string{"alpha"}},
+		{"image plus workflow change gates only that image", func(t *testing.T, r string) {
+			write(t, r, "images/beta/Dockerfile", "FROM scratch\n# x\n")
+			write(t, r, ".github/workflows/ci.yml", "on: x\n")
+		}, []string{"beta"}},
+		{"scanner change gates every scan", func(t *testing.T, r string) { write(t, r, "tools/nimgctl/main.go", "package main\n") }, everyImage},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := newRepo(t)
+			c.mutate(t, root)
+			commit(t, root)
+			got, err := ScanGate(root, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got  %v\nwant %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestMatrixEmptyJSON(t *testing.T) {
 	root := newRepo(t)
 	write(t, root, "docs/notes.txt", "changed\n")
@@ -174,7 +207,7 @@ func TestMatrixInvalidAffectedImageFails(t *testing.T) {
 
 func TestAffectedNames(t *testing.T) {
 	files := []string{"images/a/Dockerfile", "images/b/x.md", "images/README.md", "images/c/sub/y.MD", "tools/x"}
-	names, all := affectedNames(files)
+	names, all, _ := affectedNames(files)
 	if !all {
 		t.Fatal("tools file should affect all")
 	}

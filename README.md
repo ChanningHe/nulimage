@@ -28,6 +28,7 @@ Images with variants add a suffix before `-debug`, for example `latest-lite` and
 - `linux/amd64` and `linux/arm64`.
 - Tested and scanned (Grype, no fixable high or critical vulnerability) on both architectures before any tag moves.
 - Published images are rescanned daily; findings are tracked as GitHub issues.
+- Every image is also built, tested and scanned from `main` daily; an image that does not pass is tracked as a GitHub issue.
 - SBOM and build provenance attached. Verify with:
 
   ```sh

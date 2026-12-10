@@ -173,6 +173,7 @@ func TestRunExitCodes(t *testing.T) {
 		{"scan filter matches nothing", []string{"scan", "hello", "--flavor", "nope"}, 1},
 		{"scan unknown image", []string{"scan", "nope"}, 1},
 		{"changed neither", []string{"changed", "--all", "main"}, 2},
+		{"changed scan without ref", []string{"changed", "--all", "--scan"}, 2},
 		{"push no image", []string{"push", "--variant", "default", "--flavor", "release", "--registry", "r", "--sha", "0123456789abcdef0123456789abcdef01234567"}, 2},
 		{"push no sha", []string{"push", "hello", "--variant", "default", "--flavor", "release", "--registry", "r"}, 2},
 		{"push short sha", []string{"push", "hello", "--variant", "default", "--flavor", "release", "--registry", "r", "--sha", "0123456"}, 1},

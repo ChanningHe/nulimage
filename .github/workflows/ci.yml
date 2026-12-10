@@ -27,6 +27,7 @@ jobs:
       contents: read
     outputs:
       images: ${{ steps.matrix.outputs.images }}
+      scan: ${{ steps.matrix.outputs.scan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,7 +47,15 @@ jobs:
         run: |
           matrix=$(go run ./tools/nimgctl changed "origin/${BASE_REF}")
           echo "$matrix"
-          echo "images=$(jq -c '[.include[].image] | unique' <<<"$matrix")" >> "$GITHUB_OUTPUT"
+          images=$(jq -c '[.include[].image] | unique' <<<"$matrix")
+          # The scan gates only the images this diff touches (all of them when
+          # it changes nimgctl): a finding in an image that is built just
+          # because a workflow changed is the state of the base branch, which
+          # health.yml reports.
+          scan=$(go run ./tools/nimgctl changed "origin/${BASE_REF}" --scan)
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          echo "scan=${scan}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Scan gate::scanned: ${scan}; build and test only: $(jq -c --argjson s "$scan" '. - $s' <<<"$images")"
 
   unit:
     runs-on: ubuntu-24.04
@@ -83,6 +92,9 @@ jobs:
 
       - name: rescan stub tests
         run: lib/rescan_test.sh
+
+      - name: health issue stub tests
+        run: lib/health_issue_test.sh
 
   # Renovate automerges distroless base updates: this cosign keyless check of
   # every distroless digest (Google's signing identity) is what gates them.
@@ -136,14 +148,25 @@ jobs:
         run: go build -o "$RUNNER_TEMP/nimgctl" ./tools/nimgctl
 
       # No QEMU: each arch builds and tests natively on its own runner.
-      - name: Build, test, scan
+      - name: Build
         env:
           IMAGE: ${{ matrix.image }}
         run: |
-          nimgctl="$RUNNER_TEMP/nimgctl"
-          "$nimgctl" build "$IMAGE"
-          "$nimgctl" test "$IMAGE"
-          "$nimgctl" scan "$IMAGE"
+          "$RUNNER_TEMP/nimgctl" build "$IMAGE"
+
+      - name: Test
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          "$RUNNER_TEMP/nimgctl" test "$IMAGE"
+
+      # fromJSON makes contains match an array element, not a substring.
+      - name: Scan
+        if: contains(fromJSON(needs.changes.outputs.scan), matrix.image)
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          "$RUNNER_TEMP/nimgctl" scan "$IMAGE"
 
   ci-ok:
     if: always()
