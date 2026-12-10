@@ -4,6 +4,8 @@
   extends: ["config:best-practices", ":semanticCommits"],
   labels: ["dependencies"],
   platformAutomerge: false,
+  // Without tidy, Renovate leaves go.sum without the h1: lines of a bumped module.
+  postUpdateOptions: ["gomodTidy"],
 
   customManagers: [
     {
@@ -88,6 +90,16 @@
       enabled: false,
     },
     {
+      description: "Caddy: an indirect 0.x module crosses a minor only with its parent (go mod tidy); a 0.x minor may break the API the parent compiled against. golang.org/x keeps compatibility and carries most transitive CVE fixes",
+      matchManagers: ["gomod"],
+      matchFileNames: ["images/caddy/**"],
+      matchDepTypes: ["indirect"],
+      matchPackageNames: ["!golang.org/x/**"],
+      matchCurrentVersion: "/^v?0\\./",
+      matchUpdateTypes: ["minor"],
+      enabled: false,
+    },
+    {
       description: "Caddy: indirect pseudo-versions follow their direct parent via go mod tidy; Renovate would track the default branch, which may be the wrong branch",
       matchManagers: ["gomod"],
       matchFileNames: ["images/caddy/**"],
@@ -103,10 +115,10 @@
       enabled: false,
     },
     {
-      description: "Caddy: tidy go.sum after every module bump",
+      description: "Go majors are a new import path and need code changes: wait for approval on the Dependency Dashboard",
       matchManagers: ["gomod"],
-      matchFileNames: ["images/caddy/**"],
-      postUpdateOptions: ["gomodTidy"],
+      matchUpdateTypes: ["major"],
+      dependencyDashboardApproval: true,
     },
     {
       description: "Automerge everything non-major once ci-ok is green",

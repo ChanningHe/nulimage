@@ -154,7 +154,7 @@ go run ./tools/nimgctl scan caddy    # Grype on the image + govulncheck (the `vu
 - `variants/<name>/` is a Go module (`main.go` imports the plugins) built into the image; add a plugin by importing it there and running `go mod tidy`.
 - `test/<variant>.modules` lists the modules the image must provide; `test/<variant>.Caddyfile` is validated with a dummy Cloudflare token.
 - `vulncheck/` pins the `govulncheck` tool module used by the `vulncheck` stage.
-- Renovate bumps the Caddy version in `nimg.yaml` and in both `go.mod` files in one PR (same branch). Indirect Go dependencies are refreshed weekly; majors are manual.
+- Renovate bumps the Caddy version in `nimg.yaml` and in both `go.mod` files in one PR (same branch). Indirect Go dependencies are refreshed weekly, except 0.x modules outside `golang.org/x`, which move across a minor only with their parent; majors are manual.
 
 ## License
 
