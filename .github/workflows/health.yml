@@ -1,0 +1,121 @@
+name: health
+
+# Nightly: build, test and scan every image from main, and keep one issue
+# "main: <image>" per image that does not pass (lib/health_issue.sh).
+# This is where a vulnerability in what main pins shows up: pull requests only
+# scan the images they touch (ci.yml), and rescan.yml only runs Grype on the
+# published tags, not the vulncheck stage.
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # Same pin as ci.yml and publish.yml; the comment below is what Renovate matches.
+  # renovate: datasource=docker depName=moby/buildkit
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.0@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb
+
+# A manual run next to the nightly one would race it on the issues.
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Images
+        id: list
+        run: |
+          images=$(go run ./tools/nimgctl list | jq -Rnc '[inputs | select(length > 0)]')
+          echo "$images"
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+
+  # The job name is parsed by lib/health_issue.sh: keep "<image> (<runner>)".
+  images:
+    needs: plan
+    name: ${{ matrix.image }} (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
+
+      - name: Build nimgctl
+        run: go build -o "$RUNNER_TEMP/nimgctl" ./tools/nimgctl
+
+      # Step names end up in the issue: Build or Test means main is broken,
+      # Scan means a vulnerability in what main pins.
+      - name: Build
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          "$RUNNER_TEMP/nimgctl" build "$IMAGE"
+
+      - name: Test
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          "$RUNNER_TEMP/nimgctl" test "$IMAGE"
+
+      - name: Scan
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          "$RUNNER_TEMP/nimgctl" scan "$IMAGE"
+
+  # A separate job: an image job that times out, loses its runner or fails at
+  # checkout never reaches a step of its own. Skipped only when the whole run
+  # is cancelled by hand, which says nothing about main.
+  report:
+    needs: images
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open, update or close the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: lib/health_issue.sh
