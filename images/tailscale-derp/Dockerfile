@@ -46,6 +46,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       [ -n "$(ls -A "$dest")" ] || { echo "no license file found for $mod" >&2; exit 1; }; \
     done
 
+# CI-only target (nimgctl scan): reachability-based vulnerability scan of the shipped command.
+# `go install pkg@version` builds against the module's own go.mod, so scanning the downloaded
+# module source sees the same module graph as the binary.
+FROM build AS vulncheck
+ARG VERSION
+COPY vulncheck/go.mod vulncheck/go.sum /vulncheck/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    src="$(go mod download -json "tailscale.com@v${VERSION}" | grep '"Dir"' | cut -d'"' -f4)" \
+ && [ -n "$src" ] \
+ && go -C /vulncheck tool govulncheck -C "$src" ./cmd/derper
+
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS base-release
 FROM gcr.io/distroless/static-debian13:debug-nonroot@sha256:3e7f48d714a3298b4df1a69fbc8809dd6fadd16c306838862fffc2895b168158 AS base-debug
 
