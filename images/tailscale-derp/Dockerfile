@@ -5,21 +5,13 @@
 ARG VERSION
 ARG FLAVOR=release
 
-# Build on the native platform and cross-compile: no QEMU, no RUN in the final stage.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
-
+# Source: the module zip of the release, verified against sum.golang.org. This stage must not
+# depend on the target platform, so BuildKit runs it once per build: two concurrent `go get` runs
+# on the shared module cache can leave go.sum without a module's h1: line.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS src
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
-
 ARG VERSION
-ARG TARGETOS
-ARG TARGETARCH
-
-# GOTOOLCHAIN=local: fail loudly if upstream needs a newer Go than this image.
-ENV CGO_ENABLED=0 \
-    GOTOOLCHAIN=local \
-    GOFLAGS=-trimpath
-
-# Source: the module zip of the release, verified against sum.golang.org.
+ENV GOTOOLCHAIN=local
 RUN --mount=type=cache,target=/go/pkg/mod \
     src="$(go mod download -json "tailscale.com@v${VERSION}" | grep '"Dir"' | cut -d'"' -f4)" \
  && [ -n "$src" ] \
@@ -37,6 +29,22 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       exit 1; \
     fi \
  && go -C /src get "golang.org/x/net@${XNET_FLOOR}"
+
+# Build on the native platform and cross-compile: no QEMU, no RUN in the final stage.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+
+ARG VERSION
+ARG TARGETOS
+ARG TARGETARCH
+
+# GOTOOLCHAIN=local: fail loudly if upstream needs a newer Go than this image.
+ENV CGO_ENABLED=0 \
+    GOTOOLCHAIN=local \
+    GOFLAGS=-trimpath
+
+COPY --from=src /src /src
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
