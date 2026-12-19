@@ -19,23 +19,39 @@ ENV CGO_ENABLED=0 \
     GOTOOLCHAIN=local \
     GOFLAGS=-trimpath
 
+# Source: the module zip of the release, verified against sum.golang.org.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    src="$(go mod download -json "tailscale.com@v${VERSION}" | grep '"Dir"' | cut -d'"' -f4)" \
+ && [ -n "$src" ] \
+ && cp -R "$src" /src \
+ && chmod -R u+w /src
+
+# Tailscale's stable branch pins golang.org/x/net below the GO-2026-7051 fix, so raise it to the
+# fixed release. Once upstream requires at least this version the build fails instead, so the
+# override is deleted rather than left to pin x/net below what upstream ships.
+ARG XNET_FLOOR=v0.64.0
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cur="$(go -C /src list -m -f '{{.Version}}' golang.org/x/net)" \
+ && if [ "$(printf '%s\n' "$cur" "$XNET_FLOOR" | sort -V | head -n1)" = "$XNET_FLOOR" ]; then \
+      echo "upstream requires golang.org/x/net $cur >= $XNET_FLOOR: delete the XNET_FLOOR override" >&2; \
+      exit 1; \
+    fi \
+ && go -C /src get "golang.org/x/net@${XNET_FLOOR}"
+
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
-      go install \
+      go -C /src build \
         -ldflags="-s -w -X tailscale.com/version.longStamp=${VERSION} -X tailscale.com/version.shortStamp=${VERSION}" \
-        "tailscale.com/cmd/derper@v${VERSION}" \
- # Cross-compiled binaries land in $GOPATH/bin/<os>_<arch>/, native ones in $GOPATH/bin/.
- && bin="/go/bin/${TARGETOS}_${TARGETARCH}/derper" \
- && { [ -f "$bin" ] || bin=/go/bin/derper; } \
- && install -D -m 0755 "$bin" /out/derper \
+        -o /out/derper ./cmd/derper \
  && install -d -m 0700 /out/state
 
 # Ship the license/notice files of every module linked into the binary (BSD/Apache redistribution terms).
-# The module list comes from the binary's own buildinfo, so it always matches what was compiled.
+# The dependency list comes from the binary's own buildinfo, so it always matches what was compiled;
+# the main module is built from a source copy (buildinfo says "(devel)"), so it is named by its release.
 RUN --mount=type=cache,target=/go/pkg/mod \
     install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
- && go version -m /out/derper | awk '$1 == "mod" || $1 == "dep" { print $2 "@" $3 }' \
+ && { echo "tailscale.com@v${VERSION}"; go version -m /out/derper | awk '$1 == "dep" { print $2 "@" $3 }'; } \
   | while read -r mod; do \
       dir="$(go mod download -json "$mod" | grep '"Dir"' | cut -d'"' -f4)"; \
       dest="/out/licenses/${mod%@*}"; \
@@ -45,6 +61,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
         -exec cp {} "$dest/" \; ; \
       [ -n "$(ls -A "$dest")" ] || { echo "no license file found for $mod" >&2; exit 1; }; \
     done
+
+# CI-only target (nimgctl scan): reachability-based vulnerability scan of the shipped command.
+FROM build AS vulncheck
+COPY vulncheck/go.mod vulncheck/go.sum /vulncheck/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go -C /vulncheck tool govulncheck -C /src ./cmd/derper
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS base-release
 FROM gcr.io/distroless/static-debian13:debug-nonroot@sha256:3e7f48d714a3298b4df1a69fbc8809dd6fadd16c306838862fffc2895b168158 AS base-debug
