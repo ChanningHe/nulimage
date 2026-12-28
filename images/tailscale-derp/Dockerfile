@@ -8,7 +8,7 @@ ARG FLAVOR=release
 # Source: the module zip of the release, verified against sum.golang.org. This stage must not
 # depend on the target platform, so BuildKit runs it once per build: two concurrent `go get` runs
 # on the shared module cache can leave go.sum without a module's h1: line.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS src
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS src
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 ARG VERSION
 ENV GOTOOLCHAIN=local
@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
  && go -C /src get "golang.org/x/net@${XNET_FLOOR}"
 
 # Build on the native platform and cross-compile: no QEMU, no RUN in the final stage.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 
