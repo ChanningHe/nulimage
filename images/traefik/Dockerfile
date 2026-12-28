@@ -30,7 +30,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Dashboard assets, built the way upstream does (webui/buildx.Dockerfile, Makefile generate-webui).
 # Platform independent, so it runs once on the build platform. .yarnrc.yml keeps enableScripts: false.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS webui
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS webui
 ENV VITE_APP_BASE_URL="" \
     VITE_APP_BASE_API_URL="/api" \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
