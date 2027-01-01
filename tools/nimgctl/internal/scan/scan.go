@@ -15,7 +15,7 @@ import (
 // GrypeImage is the ONLY place the scanner version is defined. Renovate keeps
 // tag and digest current through the custom manager in renovate.json5.
 // renovate: datasource=docker depName=ghcr.io/anchore/grype
-const GrypeImage = "ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+const GrypeImage = "ghcr.io/anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77"
 
 const (
 	// CacheVolume keeps the Grype vulnerability DB between local runs.
